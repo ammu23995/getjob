@@ -1,0 +1,147 @@
+// GetJob - Prisma Schema
+// PostgreSQL (Supabase) database
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// Auth Models (NextAuth.js)
+// ─────────────────────────────────────────────
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  name               String?
+  image              String?
+  googleAccessToken  String?
+  googleRefreshToken String?
+  tokenExpiresAt     DateTime?
+  lastSyncAt         DateTime?
+  leaderboardOptIn   Boolean   @default(true)
+  pushSubscription   String?   @db.Text // JSON string for web push subscription
+  dailyEmailEnabled  Boolean   @default(true)
+  notifyTime         String    @default("08:00")
+  theme              String    @default("dark")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  // Relations
+  applications     Application[]
+  syncLogs         SyncLog[]
+  notificationLogs NotificationLog[]
+  accounts         Account[]
+  sessions         Session[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────
+// Core Application Models
+// ─────────────────────────────────────────────
+
+model Application {
+  id                   String    @id @default(cuid())
+  userId               String
+  companyName          String
+  jobTitle             String?
+  status               String    @default("applied") // applied, in_process, interview, rejected, offer, ghosted
+  industry             String    @default("other")
+  notes                String?   @db.Text
+  appliedAt            DateTime
+  statusUpdatedAt      DateTime  @default(now())
+  manualOverride       Boolean   @default(false)
+  reminderDismissed    Boolean   @default(false)
+  reminderSnoozedUntil DateTime?
+  createdAt            DateTime  @default(now())
+
+  // Relations
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailLogs EmailLog[]
+
+  @@index([userId])
+  @@index([companyName])
+}
+
+model EmailLog {
+  id              String   @id @default(cuid())
+  applicationId   String
+  gmailMessageId  String   @unique
+  fromAddress     String
+  subject         String
+  snippet         String?  @db.Text
+  detectedStatus  String
+  receivedAt      DateTime
+
+  // Relations
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────
+// Reference & Logging Models
+// ─────────────────────────────────────────────
+
+model Company {
+  id         String  @id @default(cuid())
+  name       String  @unique
+  domain     String?
+  industry   String
+  logoUrl    String?
+  careersUrl String?
+}
+
+model SyncLog {
+  id                  String    @id @default(cuid())
+  userId              String
+  syncStartedAt       DateTime  @default(now())
+  syncCompletedAt     DateTime?
+  emailsProcessed     Int       @default(0)
+  newApplicationsFound Int      @default(0)
+  triggerType         String    // manual, cron
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationLog {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // email, push
+  subject   String
+  sentAt    DateTime @default(now())
+  delivered Boolean  @default(true)
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
